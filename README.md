@@ -41,7 +41,8 @@ the tile), its date and how far away.
   the calendar's next event changes, and every hour.
 - Up to eight kinds and 24 coming collections; an answer of Home Assistant is at most about 3 KB, so a calendar with
   long descriptions may lose its last collections. Fewer **Days ahead** helps then.
-- Works on every board, the CYD included.
+- Works on every board, the CYD included. A CYD (4 MB) has little flash to spare: if a build is too large, an
+  override with `logger: { level: WARN, logs: { esp-idf: WARN } }` on the screen frees about 11 KB.
 
 ## A hobby project
 

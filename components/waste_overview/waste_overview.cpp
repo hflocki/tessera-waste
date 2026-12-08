@@ -67,9 +67,18 @@ static bool parse_start(const char *text, int32_t &day, int8_t &hour) {
 }
 
 // A text folded for comparing words: lowercase, umlauts as their plain vowel, written either way (one character, or a
-// vowel followed by a combining diaeresis, as some calendars send them), and ß as ss.
-static std::string lower(const char *text) {
-  std::string out;
+// vowel followed by a combining diaeresis, as some calendars send them), and ß as ss. Written into a fixed buffer
+// (cut at its end) instead of a std::string: smaller code, and every KB of flash counts on a 4 MB board.
+static constexpr size_t FOLD_LEN = 104;
+struct Folded {
+  char text[FOLD_LEN]{};
+  size_t len = 0;
+  void add(char c) {
+    if (len + 1 < FOLD_LEN) text[len++] = c;
+  }
+  bool has(const char *word) const { return strstr(text, word) != nullptr; }
+};
+static void fold_into(Folded &out, const char *text) {
   for (const char *p = text ? text : ""; *p; ++p) {
     const unsigned char c = static_cast<unsigned char>(*p);
     if (c == 0xCC && static_cast<unsigned char>(p[1]) == 0x88) {  // U+0308 combining diaeresis: drop it
@@ -81,14 +90,28 @@ static std::string lower(const char *text) {
       const char *plain = n == 0xA4 || n == 0x84 ? "a" : n == 0xB6 || n == 0x96 ? "o" : n == 0xBC || n == 0x9C ? "u"
                           : n == 0x9F ? "ss" : nullptr;
       if (plain) {
-        out += plain;
+        for (const char *q = plain; *q; ++q) out.add(*q);
         ++p;
         continue;
       }
     }
-    out += static_cast<char>(std::tolower(c));
+    out.add(static_cast<char>(std::tolower(c)));
   }
+}
+static Folded fold(const char *text) {
+  Folded out;
+  fold_into(out, text);
   return out;
+}
+
+// Sorts a few items by a key, keeping the order of equal ones (insertion sort: smaller than std::stable_sort).
+template<typename T, typename Less> static void sort_stable(T *items, int count, Less less) {
+  for (int i = 1; i < count; ++i) {
+    T item = items[i];
+    int j = i;
+    for (; j > 0 && less(item, items[j - 1]); --j) items[j] = items[j - 1];
+    items[j] = item;
+  }
 }
 
 // ---- What a kind of waste looks like ----
@@ -100,10 +123,10 @@ struct Look {
   theme::Role colour;
 };
 
-static Look look_of(const std::string &low) {
+static Look look_of(const Folded &low) {
   auto has = [&](std::initializer_list<const char *> words) {
     for (const char *word : words)
-      if (low.find(word) != std::string::npos) return true;
+      if (low.has(word)) return true;
     return false;
   };
   if (has({"weihnacht", "tannenbaum", "christmas", "kerstboom"})) return {0xF0531, theme::MARK_GREEN};  // tree
@@ -120,9 +143,9 @@ static Look look_of(const std::string &low) {
 // The kind an event belongs to: the first word found in its name gives that word's name (or the event's own, without a
 // name); any other event is a kind of its own, under its own name.
 static const char *kind_name(const char *summary, const KindWord *words, int count) {
-  const std::string low = lower(summary);
+  const Folded low = fold(summary);
   for (int m = 0; m < count; ++m)
-    if (low.find(words[m].word) != std::string::npos) return words[m].label[0] ? words[m].label : summary;
+    if (low.has(words[m].word)) return words[m].label[0] ? words[m].label : summary;
   return summary;
 }
 
@@ -149,9 +172,14 @@ static JsonArrayConst events_of(JsonObjectConst message, const char *calendar) {
     return only;
   }
   // Nothing usable: say what came, so a log shows why the tile stays empty.
-  std::string keys;
-  for (JsonPairConst kv : result) keys += std::string(keys.empty() ? "" : ", ") + kv.key().c_str();
-  ESP_LOGW(TAG, "No events for %s in the answer (keys: %s)", calendar, keys.empty() ? "none" : keys.c_str());
+  char keys[160] = "";
+  size_t used = 0;
+  for (JsonPairConst kv : result) {
+    const int n = snprintf(keys + used, sizeof keys - used, "%s%s", used ? ", " : "", kv.key().c_str());
+    if (n < 0 || used + n >= sizeof keys) break;
+    used += n;
+  }
+  ESP_LOGW(TAG, "No events for %s in the answer (keys: %s)", calendar, used ? keys : "none");
   return JsonArrayConst();
 }
 
@@ -189,11 +217,11 @@ class OverviewTile : public tessera::Tile {
     for (int i = 1; i <= MAX_MATCHES; ++i) {
       char key[8];
       snprintf(key, sizeof key, "match%d", i);
-      const std::string word = lower(c.options[key] | "");
-      if (word.empty()) continue;
+      const Folded word = fold(c.options[key] | "");
+      if (!word.len) continue;
       snprintf(key, sizeof key, "label%d", i);
       KindWord &m = matches_[match_count_++];
-      snprintf(m.word, sizeof m.word, "%s", word.c_str());
+      snprintf(m.word, sizeof m.word, "%s", word.text);
       snprintf(m.label, sizeof m.label, "%s", c.options[key] | "");
     }
     // Side by side on a wide tile, one under the other on a tall one.
@@ -335,7 +363,6 @@ class OverviewTile : public tessera::Tile {
       if (e.day < today) continue;
       if (e.day == today && drop_after_ < 24 && t.hour >= drop_after_) continue;
       const char *name = kind_name(e.summary, matches_, match_count_);
-      const std::string low = lower(e.summary);
       int k = 0;
       while (k < count && strcmp(kinds[k].name, name) != 0) ++k;
       if (k < count) {
@@ -346,9 +373,13 @@ class OverviewTile : public tessera::Tile {
       Kind &kind = kinds[count++];
       snprintf(kind.name, sizeof kind.name, "%s", name);
       kind.days = e.day - today;
-      kind.look = look_of(lower(name) + " " + low);
+      // The look by the kind's name and the event's own words.
+      Folded both = fold(name);
+      both.add(' ');
+      fold_into(both, e.summary);
+      kind.look = look_of(both);
     }
-    std::stable_sort(kinds, kinds + count, [](const Kind &a, const Kind &b) { return a.days < b.days; });
+    sort_stable(kinds, count, [](const Kind &a, const Kind &b) { return a.days < b.days; });
     return count;
   }
 
@@ -528,7 +559,7 @@ class UpcomingCard : public tessera::Card {
       snprintf(en.name, sizeof en.name, "%s", kind_name(e["summary"] | "", src_.words, src_.word_count));
       ++count_;
     }
-    std::stable_sort(entries_, entries_ + count_, [](const Entry &a, const Entry &b) { return a.day < b.day; });
+    sort_stable(entries_, count_, [](const Entry &a, const Entry &b) { return a.day < b.day; });
     answered_ = true;
     tessera::refresh();
   }
@@ -544,7 +575,7 @@ class UpcomingCard : public tessera::Card {
       if (en.day < today) continue;
       if (en.day == today && src_.drop_after < 24 && t.hour >= src_.drop_after) continue;
       const int32_t days = en.day - today;
-      const Look look = look_of(lower(en.name));
+      const Look look = look_of(fold(en.name));
       Row &row = row_[r++];
       ui::set_text(row.icon, ui::icon(look.icon));
       set_readable(row.icon, Tone::NORMAL, look.colour);

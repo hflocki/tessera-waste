@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.5
+- Smaller firmware: the plugin sorts and compares its words without the standard library's heavier helpers, so it
+  takes several KB less flash and a 4 MB screen (CYD) has room again (#6).
+
 ## 1.2.4
 - The card with the coming collections makes room for how far away in the screen's language, so "In 12 Tagen" is no
   longer cut to "In 12 Ta…".

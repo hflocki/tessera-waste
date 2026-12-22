@@ -43,6 +43,7 @@ static constexpr int MAX_KINDS = 8;    // kinds a tile shows at most
 static constexpr int MAX_MATCHES = 5;  // the options match1..5 / label1..5
 static constexpr uint32_t ASK_EVERY = 3600;  // seconds between two questions while nothing changes
 static constexpr uint32_t RETRY_AFTER = 60;  // seconds before asking again after a failure
+static constexpr uint32_t SEND_AGAIN = 1;    // seconds before the top bar asks again when its question could not go out
 
 // ---- Days ----
 
@@ -224,6 +225,7 @@ class OverviewTile : public tessera::Tile {
       snprintf(m.word, sizeof m.word, "%s", word.text);
       snprintf(m.label, sizeof m.label, "%s", c.options[key] | "");
     }
+    plugin_->bar_words(matches_, match_count_, drop_after_);
     // Side by side on a wide tile, one under the other on a tall one.
     across_ = width_ * 10 >= height_ * 14;
     // On a wide tile the icon stands above the name when the large icon fits, else the small one; on a tile too low for
@@ -266,6 +268,9 @@ class OverviewTile : public tessera::Tile {
   void on_state(JsonObjectConst data) override {
     const uint32_t next = start_key(data["attributes"]["start_time"]);
     if (next != next_ || (!answered_ && !asked_)) {
+      // A change of a tile that showed the calendar already: the top bar asks again too. A tile that is new (a page
+      // that comes back on a small screen) leaves the bar to its own hour.
+      if (next_ && next != next_) plugin_->bar_ask_soon();
       next_ = next;
       ask();
     }
@@ -628,12 +633,111 @@ class UpcomingCard : public tessera::Card {
 void WasteOverview::setup() {
   add_tile("overview", [this]() { return new OverviewTile(this); });
   add_card("upcoming", [this]() { return new UpcomingCard(this); });
+  add_bar_item("next", [this]() { return bar(); });
 }
 
 void WasteOverview::on_message(JsonObjectConst message) {
+  bar_answer(message);
   for (OverviewTile *tile : tiles_)
     if (tile) tile->answer(message);
   if (open_card_) open_card_->answer(message);
+}
+
+// ---- The top bar: the collection of today or tomorrow ----
+
+void WasteOverview::bar_words(const KindWord *words, int count, int drop_after) {
+  bar_word_count_ = std::min(count, MAX_MATCHES);
+  for (int i = 0; i < bar_word_count_; ++i) bar_words_[i] = words[i];
+  bar_drop_after_ = drop_after;
+}
+
+// Ask every hour, sooner after a failure, and once more when an answer never came; as the tile does. A question
+// that could not go out at all (the clock is set before the app is there, right after a start) goes again after a
+// second, so the bar does not stay empty for a minute.
+void WasteOverview::on_interval(uint32_t) {
+  const uint32_t now = tessera::epoch();
+  if (!now || !calendar_[0]) return;
+  const uint32_t age = bar_asked_at_ ? now - bar_asked_at_ : UINT32_MAX;
+  const uint32_t wait = bar_unsent_ ? SEND_AGAIN : bar_failed_ ? RETRY_AFTER : ASK_EVERY;
+  if (bar_asked_ ? age >= RETRY_AFTER : age >= wait) bar_ask();
+}
+
+void WasteOverview::bar_ask() {
+  bar_asked_at_ = tessera::epoch();
+  JsonDocument request;
+  request["ask"] = "call_service:calendar.get_events";
+  request["data"]["entity_id"] = calendar_;
+  // Today and tomorrow, whole, also when the next question comes an hour late.
+  request["data"]["duration"]["days"] = 3;
+  bar_asked_ = tessera::send(this, request.as<JsonObjectConst>());
+  bar_unsent_ = bar_asked_ == 0;
+}
+
+void WasteOverview::bar_answer(JsonObjectConst message) {
+  if (!bar_asked_ || (message["re"] | 0u) != bar_asked_) return;
+  bar_asked_ = 0;
+  if (!(message["ok"] | false)) {
+    log_failure(message, calendar_);
+    bar_failed_ = true;
+    return;
+  }
+  bar_failed_ = false;
+  bar_answered_ = true;
+  bar_count_ = 0;
+  for (JsonObjectConst e : events_of(message, calendar_)) {
+    if (bar_count_ >= BAR_EVENTS) break;
+    BarEvent &ev = bar_events_[bar_count_];
+    int8_t hour = -1;
+    if (!parse_start(e["start"] | "", ev.day, hour)) continue;
+    snprintf(ev.summary, sizeof ev.summary, "%s", e["summary"] | "");
+    ++bar_count_;
+  }
+}
+
+// "Heute: Papier" from the first moment of the day until the tile's hour, then "Morgen: Bio" for tomorrow's; nothing
+// when neither day has a collection. Kinds of the same day are joined ("Morgen: Papier, Bio"), the icon is the first
+// one's. Today's takes Home Assistant's amber, so the bin that has to go out now stands out.
+tessera::BarItem WasteOverview::bar() const {
+  tessera::BarItem item;
+  const uint32_t now = tessera::epoch();
+  if (!bar_answered_ || !now) return item;
+  const tessera::LocalTime t = tessera::local_time(now);
+  const int32_t today = civil_days(t.year, static_cast<unsigned>(t.month), static_cast<unsigned>(t.day));
+  const bool today_done = bar_drop_after_ < 24 && t.hour >= bar_drop_after_;
+  int32_t day = INT32_MAX;
+  for (int i = 0; i < bar_count_; ++i) {
+    const int32_t d = bar_events_[i].day;
+    if (d < today || d > today + 1 || (d == today && today_done)) continue;
+    day = std::min(day, d);
+  }
+  if (day == INT32_MAX) return item;
+  static constexpr int MAX_NAMES = 3;
+  const char *names[MAX_NAMES] = {};
+  int named = 0;
+  std::string what;
+  for (int i = 0; i < bar_count_ && named < MAX_NAMES; ++i) {
+    const BarEvent &e = bar_events_[i];
+    if (e.day != day) continue;
+    const char *name = kind_name(e.summary, bar_words_, bar_word_count_);
+    bool seen = false;
+    for (int n = 0; n < named; ++n) seen = seen || strcmp(names[n], name) == 0;
+    if (seen) continue;
+    if (named == 0) {
+      // The look by the kind's name and the event's own words, as on the tile.
+      Folded both = fold(name);
+      both.add(' ');
+      fold_into(both, e.summary);
+      item.icon = look_of(both).icon;
+    } else {
+      what += ", ";
+    }
+    names[named++] = name;
+    what += name;
+  }
+  item.shown = true;
+  item.text = tessera::fill(text(day == today ? "bar_today" : "bar_tomorrow"), "what", what);
+  item.tone = day == today ? Tone::BUSY : Tone::NORMAL;
+  return item;
 }
 
 void WasteOverview::attach(OverviewTile *tile) {

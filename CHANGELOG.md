@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+- A top bar item "Next collection" shows the collection of today or tomorrow, such as "Tomorrow: Paper", with the icon
+  of its kind. Today's is amber until the tile's drop_after hour, then the item moves on to tomorrow. Kinds of the
+  same day are joined, and the words are those of the tile. The plugin asks its calendar itself, so the item also
+  shows on pages without the tile (#7).
+
 ## 1.2.5
 - Smaller firmware: the plugin sorts and compares its words without the standard library's heavier helpers, so it
   takes several KB less flash and a 4 MB screen (CYD) has room again (#6).

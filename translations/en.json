@@ -7,7 +7,9 @@
     "choose": "Choose a calendar",
     "waiting": "Asking the calendar",
     "failed": "The calendar did not answer",
-    "none": "Nothing planned"
+    "none": "Nothing planned",
+    "bar_today": "Today: {what}",
+    "bar_tomorrow": "Tomorrow: {what}"
   },
   "app": {
     "name": "Waste overview",
@@ -32,6 +34,8 @@
     "label4": "Kind 4: name",
     "match5": "Kind 5: word",
     "label5": "Kind 5: name",
-    "card_name": "Coming collections"
+    "card_name": "Coming collections",
+    "bar_next": "Next collection",
+    "bar_example": "Tomorrow: Paper"
   }
 }

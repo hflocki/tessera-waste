@@ -7,7 +7,9 @@
     "choose": "Kalender wählen",
     "waiting": "Kalender wird gefragt",
     "failed": "Der Kalender antwortet nicht",
-    "none": "Nichts geplant"
+    "none": "Nichts geplant",
+    "bar_today": "Heute: {what}",
+    "bar_tomorrow": "Morgen: {what}"
   },
   "app": {
     "name": "Müll-Übersicht",
@@ -32,6 +34,8 @@
     "label4": "Art 4: Name",
     "match5": "Art 5: Wort",
     "label5": "Art 5: Name",
-    "card_name": "Nächste Abholungen"
+    "card_name": "Nächste Abholungen",
+    "bar_next": "Nächste Abholung",
+    "bar_example": "Morgen: Papier"
   }
 }

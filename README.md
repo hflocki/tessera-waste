@@ -21,6 +21,20 @@ work.
 4. That is all: every event name of the calendar is a kind of its own. To group or rename them, fill in the kinds
    below.
 
+5. Optional: add **Next collection** to a page's top bar (Top bar, Add, From plugins).
+
+## Top bar
+
+The item **Next collection** says which bin goes out: "Today: Paper" from the start of the day until the tile's
+**Today's collection until** hour, with its icon in amber, then "Tomorrow: Organic" for the day after. Kinds of the
+same day are joined ("Tomorrow: Paper, Organic"). Nothing shows when neither day has a collection. Its icon is the one
+of the tile (a leaf, a package, a bin), so **Icon only** in the top bar's settings still says which bin.
+
+It asks the calendar chosen under **Waste calendar** itself, every hour and when the calendar's next event changes, so
+it works on pages without the tile too. It names the kinds and takes the hour as the tile does (the tile made last on
+the screen, when there are several); without a tile on the screen it shows the events' own names and drops today's
+collection at 10.
+
 ## Options
 
 - **Days ahead**: how far ahead to look, 35 days by default. A kind collected less often than that does not show.

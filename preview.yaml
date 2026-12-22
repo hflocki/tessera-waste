@@ -27,6 +27,7 @@ commands:
   "call_service:calendar.get_events":
     calendar.waste:
       events:
+        - { start: "{now+1d}", end: "{now+2d}", summary: Bioabfall }
         - { start: "{now+2d}", end: "{now+3d}", summary: Papier }
         - { start: "{now+9d}", end: "{now+10d}", summary: Restmüll }
         - { start: "{now+16d}", end: "{now+17d}", summary: Gelber Sack }

@@ -3,6 +3,8 @@
 ## 1.3.1
 - The card with the coming collections (a tap on the tile) looks as far ahead as the tile's *Days ahead*, instead of
   always five weeks (#9).
+- When the screen goes light or dark, the tile and the card take the new colours at once: icons and names could stay
+  dark on dark for up to a second.
 
 ## 1.3.0
 - A top bar item "Next collection" shows the collection of today or tomorrow, such as "Tomorrow: Paper", with the icon

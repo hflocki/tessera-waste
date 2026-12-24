@@ -300,6 +300,7 @@ class OverviewTile : public tessera::Tile {
   }
 
   void on_tick(uint32_t now) override {
+    now_ = now;
     // Ask again every hour, sooner after a failure, and once more when an answer never came.
     if (now) {
       const uint32_t age = asked_at_ ? now - asked_at_ : UINT32_MAX;
@@ -316,8 +317,9 @@ class OverviewTile : public tessera::Tile {
   }
 
   void on_theme() override {
-    // Colours are set on every tick; the next one follows at once.
+    // The kinds' colours are set while painting: paint now, as the next tick is up to a second away.
     ui::set_color(note_, theme::MUTED);
+    if (now_) on_tick(now_);
   }
 
   // A tap opens the coming collections, named as on this tile.
@@ -477,6 +479,7 @@ class OverviewTile : public tessera::Tile {
   enum class IconMode { ABOVE, IN_FRONT, BESIDE, NONE };
   IconMode icon_mode_ = IconMode::BESIDE;
   Font icon_font_ = Font::ICON_SMALL;
+  uint32_t now_ = 0;  // the clock of the last tick
   char calendar_[ENTITY_ID_LEN]{};
   int days_ = 35, drop_after_ = 10, tile_ = -1;
   KindWord matches_[MAX_MATCHES]{};
@@ -572,6 +575,7 @@ class UpcomingCard : public tessera::Card {
   }
 
   void on_tick(uint32_t now) override {
+    now_ = now;
     if (!answered_) return;
     if (!now) return;
     const tessera::LocalTime t = tessera::local_time(now);
@@ -601,9 +605,14 @@ class UpcomingCard : public tessera::Card {
     }
   }
 
-  void on_theme() override { ui::set_color(note_, theme::MUTED); }
+  void on_theme() override {
+    ui::set_color(note_, theme::MUTED);
+    for (int r = 0; r < rows_; ++r) ui::set_color(row_[r].date, theme::MUTED);
+    if (now_) on_tick(now_);
+  }
 
  private:
+  uint32_t now_ = 0;  // the clock of the last tick
   static constexpr int MAX_CARD_ROWS = 10;
   // As far ahead as the tile looks ("Days ahead"); 35 days when opened without a tile of this plugin.
   static constexpr int DEFAULT_DAYS = 35;

@@ -19,6 +19,11 @@ concurrency:
 permissions:
   contents: write
 
+# The bench does not read plugins with Tessera 0.4.125 and later ("module 'plugins' has no attribute 'read_folder'"):
+# build on the last release it works with. Remove this once tools/bench.py of tessera-plugins is fixed.
+env:
+  TESSERA_REF: screens-v0.4.124
+
 jobs:
   check:
     runs-on: ubuntu-latest

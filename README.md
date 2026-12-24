@@ -46,8 +46,9 @@ collection at 10.
 
 ## Coming collections
 
-A tap on the tile opens a card with the coming collections of five weeks: each with its icon, its name (renamed as on
-the tile), its date and how far away.
+The tile shows the next collection of each kind. To see every coming collection, tap the tile: a card opens with
+all of them as far ahead as **Days ahead** (up to ten rows, as many as fit on the screen), each with its icon, its
+name (renamed as on the tile), its date and how far away.
 
 ## Good to know
 

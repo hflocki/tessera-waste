@@ -328,6 +328,7 @@ class OverviewTile : public tessera::Tile {
     src.word_count = match_count_;
     for (int i = 0; i < match_count_; ++i) src.words[i] = matches_[i];
     src.drop_after = drop_after_;
+    src.days = days_;
     tessera::open_card(plugin_->plugin_id(), "upcoming", calendar_, tile_);
   }
 
@@ -507,6 +508,7 @@ class UpcomingCard : public tessera::Card {
       snprintf(src_.calendar, sizeof src_.calendar, "%s", c.entity && *c.entity ? c.entity : plugin_->calendar());
       src_.word_count = 0;
       src_.drop_after = 10;
+      src_.days = DEFAULT_DAYS;
     }
     // A row: the icon, the kind and its date under it, and how far away at the right.
     name_h_ = ui::line_height(Font::BODY_LARGE);
@@ -541,7 +543,7 @@ class UpcomingCard : public tessera::Card {
     JsonDocument request;
     request["ask"] = "call_service:calendar.get_events";
     request["data"]["entity_id"] = src_.calendar;
-    request["data"]["duration"]["days"] = CARD_DAYS;
+    request["data"]["duration"]["days"] = src_.days > 0 ? src_.days : DEFAULT_DAYS;
     asked_ = tessera::send(plugin_, request.as<JsonObjectConst>());
     if (!asked_) ui::set_text(note_, plugin_->text("failed"));
   }
@@ -603,7 +605,8 @@ class UpcomingCard : public tessera::Card {
 
  private:
   static constexpr int MAX_CARD_ROWS = 10;
-  static constexpr int CARD_DAYS = 35;
+  // As far ahead as the tile looks ("Days ahead"); 35 days when opened without a tile of this plugin.
+  static constexpr int DEFAULT_DAYS = 35;
   struct Entry {
     char name[48];
     int32_t day;

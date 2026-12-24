@@ -18,13 +18,14 @@ struct KindWord {
   char label[48];
 };
 
-// What the card opened from a tile needs of that tile: its calendar, its words and from which hour today's
-// collection makes way.
+// What the card opened from a tile needs of that tile: its calendar, its words, from which hour today's collection
+// makes way and how many days ahead it looks.
 struct CardSource {
   char calendar[ENTITY_ID_LEN];
   KindWord words[5];
   int word_count;
   int drop_after;
+  int days;
 };
 
 // A collection of today or tomorrow, as the top bar keeps it.

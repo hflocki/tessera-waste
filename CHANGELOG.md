@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+- The card with the coming collections (a tap on the tile) looks as far ahead as the tile's *Days ahead*, instead of
+  always five weeks (#9).
+
 ## 1.3.0
 - A top bar item "Next collection" shows the collection of today or tomorrow, such as "Tomorrow: Paper", with the icon
   of its kind. Today's is amber until the tile's drop_after hour, then the item moves on to tomorrow. Kinds of the
